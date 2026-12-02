@@ -2,7 +2,10 @@
 
 import type { MLCEngineInterface } from "@mlc-ai/web-llm";
 import { useEffect, useRef, useState } from "react";
-import { pickSources, type Source } from "@/lib/llm-context";
+import { Attachments } from "@/components/attachments";
+import type { PickerConfig } from "@/lib/google-picker";
+import { pickPassages, pickSources, type Source } from "@/lib/llm-context";
+import { chunk, type LocalDoc } from "@/lib/local-docs";
 
 /** Tailles de téléchargement : somme des fichiers de poids publiés sur Hugging Face. */
 const MODELS = [
@@ -40,7 +43,23 @@ async function dropEmptyShards(modelId: string): Promise<number> {
   return removed;
 }
 
-export function AssistantChat({ agenda, documents }: { agenda: Source; documents: Source[] }) {
+/** Taille d'un morceau à résumer, et du texte maximal repris dans la synthèse finale. */
+const SUMMARY_CHUNK = 3500;
+
+export function AssistantChat({
+  agenda,
+  documents,
+  picker = null,
+  email = "",
+}: {
+  agenda: Source;
+  documents: Source[];
+  picker?: PickerConfig | null;
+  email?: string;
+}) {
+  const [files, setFiles] = useState<LocalDoc[]>([]);
+  const [step, setStep] = useState("");
+  const stopped = useRef(false);
   const [support, setSupport] = useState<"checking" | "no" | "f16" | "f32">("checking");
   const [model, setModel] = useState(MODELS[1].id);
   const [ready, setReady] = useState<string | null>(null);
@@ -152,48 +171,111 @@ export function AssistantChat({ agenda, documents }: { agenda: Source; documents
     }
   }
 
+  const stop = () => {
+    stopped.current = true;
+    loaded?.engine.interruptGenerate();
+  };
+
+  /** Ajoute un échange au fil et renvoie la fonction qui écrit la réponse au fur et à mesure. */
+  function open(question: string, sources: string[]) {
+    setMessages((all) => [...all, { role: "user", content: question }, { role: "assistant", content: "", sources }]);
+    return (text: string) => setMessages((all) => [...all.slice(0, -1), { ...all[all.length - 1], content: text }]);
+  }
+
+  async function answer(messages: { role: "system" | "user" | "assistant"; content: string }[], write: (t: string) => void) {
+    let text = "";
+    const stream = await loaded!.engine.chat.completions.create({ messages, stream: true, temperature: 0.3, max_tokens: 700 });
+    for await (const part of stream) {
+      text += part.choices[0]?.delta?.content ?? "";
+      write(text);
+    }
+    if (!text) write("(réponse vide)");
+  }
+
+  async function run(question: string, sources: string[], work: (write: (t: string) => void) => Promise<void>) {
+    setError("");
+    setBusy(true);
+    stopped.current = false;
+    const write = open(question, sources);
+    let written = "";
+    try {
+      await work((t) => write((written = t)));
+      if (stopped.current && !written) write("(arrêté)");
+    } catch (err) {
+      write(written || "(pas de réponse)");
+      setError(`Le modèle s'est arrêté : ${errorText(err)}`);
+    } finally {
+      setStep("");
+      setBusy(false);
+    }
+  }
+
   async function send(e: React.FormEvent) {
     e.preventDefault();
     const question = input.trim();
     if (!question || busy || !loaded) return;
-    setError("");
     setInput("");
-    setBusy(true);
 
-    const sources = useContext ? pickSources(question, agenda, documents) : [];
+    // Des fichiers joints priment sur le contenu du portail : la place dans le modèle est comptée.
+    const sources = files.length ? pickPassages(question, files) : useContext ? pickSources(question, agenda, documents) : [];
     const system = [
       "Tu es l'assistant d'un groupe d'étudiants qui enquête sur l'algorithme VisuDSN. Réponds en français, clairement et brièvement.",
       // Sans ces faits, un petit modèle invente la réponse quand on l'interroge sur lui-même.
       `À propos de toi : tu es le modèle ${MODELS.find((m) => loaded!.id.startsWith(`${m.id}-`))?.id ?? loaded.id}. Tu tournes en local, dans le navigateur de la personne, sur sa carte graphique (WebLLM et WebGPU). Ses questions ne sont envoyées à aucun serveur d'IA. Tu n'es pas VisuDSN.`,
+      files.length
+        ? "Les extraits ci-dessous viennent de fichiers joints par la personne. Tu n'en vois qu'une partie."
+        : "Tu n'as pas lu les fichiers du Drive, dont les journaux d'enquête. Si on t'interroge sur leur contenu, dis qu'il faut les joindre dans « Documents à lire ». N'en déduis pas qu'ils n'existent pas.",
       sources.length
         ? `Pour les questions sur le projet, appuie-toi sur les extraits ci-dessous. Si la réponse n'y est pas, dis-le. N'invente rien.\n\n${sources.map((s) => `### ${s.title}\n${s.text}`).join("\n\n")}`
         : "Si tu ne sais pas, dis-le.",
     ].join("\n\n");
     // Seuls les derniers échanges sont renvoyés au modèle, pour rester dans sa fenêtre de contexte.
-    const history = messages.slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 1200) }));
+    const history = messages.slice(-2).map((m) => ({ role: m.role, content: m.content.slice(0, 900) }));
 
-    setMessages((all) => [...all, { role: "user", content: question }, { role: "assistant", content: "", sources: sources.map((s) => s.title) }]);
-    const write = (text: string) => setMessages((all) => [...all.slice(0, -1), { ...all[all.length - 1], content: text }]);
+    await run(
+      question,
+      sources.map((s) => s.title),
+      (write) => answer([{ role: "system", content: system }, ...history, { role: "user", content: question }], write),
+    );
+  }
 
-    let answer = "";
-    try {
-      const stream = await loaded.engine.chat.completions.create({
-        messages: [{ role: "system", content: system }, ...history, { role: "user", content: question }],
-        stream: true,
-        temperature: 0.3,
-        max_tokens: 700,
-      });
-      for await (const chunk of stream) {
-        answer += chunk.choices[0]?.delta?.content ?? "";
-        write(answer);
+  /** Résume un fichier entier : chaque morceau d'abord, puis une synthèse des notes obtenues. */
+  async function summarize(doc: LocalDoc) {
+    if (busy || !loaded) return;
+    await run(`Résume « ${doc.name} »`, [doc.name], async (write) => {
+      const condense = async (text: string) => {
+        const r = await loaded!.engine.chat.completions.create({
+          messages: [
+            { role: "system", content: "Résume ce passage en français en 5 puces au plus. Garde les dates, les noms, les décisions et ce qui reste à faire. N'ajoute rien." },
+            { role: "user", content: text },
+          ],
+          temperature: 0.2,
+          max_tokens: 250,
+        });
+        return r.choices[0]?.message.content ?? "";
+      };
+
+      let text = doc.text;
+      for (let round = 1; round <= 3 && text.length > SUMMARY_CHUNK; round++) {
+        const parts = chunk(text, SUMMARY_CHUNK);
+        const notes: string[] = [];
+        for (const [i, part] of parts.entries()) {
+          if (stopped.current) return;
+          setStep(`Lecture ${round > 1 ? `des notes (passe ${round}) ` : ""}: partie ${i + 1} sur ${parts.length}…`);
+          notes.push(await condense(part));
+        }
+        text = notes.join("\n");
       }
-      if (!answer) write("(réponse vide)");
-    } catch (err) {
-      write(answer || "(pas de réponse)");
-      setError(`Le modèle s'est arrêté : ${errorText(err)}`);
-    } finally {
-      setBusy(false);
-    }
+      if (stopped.current) return;
+      setStep("Rédaction de la synthèse…");
+      await answer(
+        [
+          { role: "system", content: "À partir de ce texte, rédige en français une synthèse courte : de quoi il s'agit, où en est le travail, ce qui reste à faire. Si un point n'apparaît pas, dis-le. N'invente rien." },
+          { role: "user", content: text.slice(0, SUMMARY_CHUNK) },
+        ],
+        write,
+      );
+    });
   }
 
   if (support === "checking") return <p className="muted">Vérification de la carte graphique…</p>;
@@ -249,6 +331,17 @@ export function AssistantChat({ agenda, documents }: { agenda: Source; documents
 
       {error && <p className="alert">{error}</p>}
 
+      <Attachments
+        files={files}
+        onAdd={(docs) => setFiles((all) => [...all, ...docs])}
+        onRemove={(id) => setFiles((all) => all.filter((f) => f.id !== id))}
+        onSummarize={summarize}
+        canSummarize={isReady && !busy}
+        disabled={busy}
+        picker={picker}
+        email={email}
+      />
+
       <section className="card">
         {messages.length === 0 && <p className="muted">Exemple : « Quelle est notre prochaine deadline et que reste-t-il à faire ? »</p>}
         <div className="llm-thread" aria-live="polite">
@@ -261,6 +354,11 @@ export function AssistantChat({ agenda, documents }: { agenda: Source; documents
           ))}
           <div ref={end} />
         </div>
+        {step && (
+          <p className="meta" role="status">
+            {step}
+          </p>
+        )}
 
         <form onSubmit={send} className="stack-form">
           <label htmlFor="llm-input" className="sr-only">
@@ -281,8 +379,8 @@ export function AssistantChat({ agenda, documents }: { agenda: Source; documents
           />
           <div className="composer-foot">
             <label className="llm-check">
-              <input type="checkbox" checked={useContext} onChange={(e) => setUseContext(e.target.checked)} />
-              Utiliser les fiches, deadlines et séances du portail
+              <input type="checkbox" checked={useContext && !files.length} disabled={!!files.length} onChange={(e) => setUseContext(e.target.checked)} />
+              {files.length ? "Réponses fondées sur les documents joints" : "Utiliser les fiches, deadlines et séances du portail"}
             </label>
             <div className="chips">
               {messages.length > 0 && !busy && (
@@ -291,7 +389,7 @@ export function AssistantChat({ agenda, documents }: { agenda: Source; documents
                 </button>
               )}
               {busy ? (
-                <button type="button" className="btn" onClick={() => loaded?.engine.interruptGenerate()}>
+                <button type="button" className="btn" onClick={stop}>
                   Arrêter
                 </button>
               ) : (

@@ -43,6 +43,11 @@ export default function Confidentialite() {
               Le modèle de langage tourne dans ton navigateur. Tes questions et ses réponses ne sont ni envoyées à un service d&apos;IA ni
               enregistrées. Au premier usage, ses fichiers sont téléchargés depuis Hugging Face et GitHub.
             </li>
+            <li>
+              Les documents que tu joins, depuis ton ordinateur ou en les choisissant dans ton Drive avec ton propre compte, sont lus dans
+              ton navigateur. Ils ne passent pas par nos serveurs et ne sont pas enregistrés. L&apos;accès au Drive est limité aux fichiers
+              que tu choisis.
+            </li>
           </ul>
 
           <h4>Partage et conservation</h4>

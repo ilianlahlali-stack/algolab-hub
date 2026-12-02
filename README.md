@@ -153,7 +153,7 @@ flowchart LR
 | Style | **CSS maison** (`globals.css`), variables CSS | Aucune bibliothèque d'interface, thème crème et rouge clair défini en un seul endroit |
 | Polices | Source Serif 4, IBM Plex Sans / Mono | Lisibilité, ton éditorial |
 
-**Dépendances d'exécution : seulement six** — `next`, `react`, `react-dom`, `@supabase/ssr`, `@supabase/supabase-js` et `@mlc-ai/web-llm` (chargé uniquement dans l'onglet Assistant). Tout le reste (markdown, calendrier, export, recherche) est écrit dans le projet.
+**Dépendances d'exécution : seulement sept** — `next`, `react`, `react-dom`, `@supabase/ssr`, `@supabase/supabase-js`, puis `@mlc-ai/web-llm` et `pdfjs-dist` (chargés uniquement dans l'onglet Assistant). Tout le reste (markdown, calendrier, export, recherche) est écrit dans le projet.
 
 **Choix notables**
 - *Server Components partout où c'est possible* : un seul composant client pour l'envoi de fichier, un autre pour replier les sous-sections, un pour la navigation active.
@@ -165,6 +165,10 @@ flowchart LR
 ### Assistant : un modèle de langage dans le navigateur
 
 L'onglet **Assistant** fait tourner un petit modèle (Llama 3.2 1B ou Qwen 2.5 1,5B / 3B) avec [WebLLM](https://github.com/mlc-ai/web-llm) et **WebGPU**, sans clé d'API ni serveur d'IA. Les poids (0,7 à 1,7 Go) sont téléchargés une fois depuis Hugging Face et GitHub puis gardés en cache par le navigateur. Les questions ne quittent pas la machine et la conversation n'est pas enregistrée. En option, des extraits des fiches, des deadlines, des tâches et du calendrier sont joints à la question (pas l'annuaire ni le Mur).
+
+**Documents à lire.** On peut joindre un PDF ou un texte, ou choisir des fichiers de son Drive avec le sélecteur Google (portée `drive.file` : seuls les fichiers choisis sont accessibles). Ils sont lus dans le navigateur ([pdf.js](https://github.com/mozilla/pdf.js)), jamais envoyés au serveur. « Résumer » découpe le fichier et résume morceau par morceau, dans la limite de 120 000 caractères.
+
+Pour activer le sélecteur, dans le projet Google Cloud du client OAuth : activer **Google Picker API**, créer une **clé d'API** limitée à cette API et aux adresses du site, ajouter ces adresses aux **origines JavaScript autorisées** du client Web, puis définir `GOOGLE_PICKER_API_KEY`.
 
 ---
 

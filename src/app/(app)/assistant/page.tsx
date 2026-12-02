@@ -8,7 +8,10 @@ import type { Deadline, Doc, Session, Task } from "@/lib/types";
 export const metadata = { title: "Assistant · AlgoLab hub" };
 
 export default async function AssistantPage() {
-  const { sb } = await requireMember();
+  const { sb, user } = await requireMember();
+  // Identifiant client et clé du sélecteur : publics par nature (la clé est restreinte à l'adresse du site).
+  const { GOOGLE_CLIENT_ID: clientId, GOOGLE_PICKER_API_KEY: apiKey } = process.env;
+  const picker = clientId && apiKey ? { clientId, apiKey } : null;
   const today = todayParis();
   // L'annuaire et le Mur ne sont volontairement pas donnés au modèle.
   const [docsQ, deadlinesQ, tasksQ, sessionsQ] = await Promise.all([
@@ -38,7 +41,7 @@ export default async function AssistantPage() {
   return (
     <>
       <PageHead title="Assistant" sub="Un modèle de langage qui tourne dans ton navigateur, sur ta carte graphique." />
-      <AssistantChat agenda={agenda} documents={documents} />
+      <AssistantChat agenda={agenda} documents={documents} picker={picker} email={user.email ?? ""} />
     </>
   );
 }
