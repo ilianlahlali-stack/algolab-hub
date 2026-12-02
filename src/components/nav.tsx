@@ -10,6 +10,7 @@ const ITEMS = [
   { href: "/deadlines", label: "Deadlines", short: "Rendus", icon: "◔" },
   { href: "/journal", label: "Journal d'enquête", short: "Journal", icon: "✎" },
   { href: "/mur", label: "Mur", short: "Mur", icon: "✉" },
+  { href: "/assistant", label: "Assistant", short: "IA", icon: "✦" },
   { href: "/personnes", label: "Personnes", short: "Gens", icon: "☺" },
 ];
 

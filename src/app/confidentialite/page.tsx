@@ -37,6 +37,14 @@ export default function Confidentialite() {
             </li>
           </ul>
 
+          <h4>Assistant (modèle local)</h4>
+          <ul>
+            <li>
+              Le modèle de langage tourne dans ton navigateur. Tes questions et ses réponses ne sont ni envoyées à un service d&apos;IA ni
+              enregistrées. Au premier usage, ses fichiers sont téléchargés depuis Hugging Face et GitHub.
+            </li>
+          </ul>
+
           <h4>Partage et conservation</h4>
           <ul>
             <li>Les données ne sont ni vendues ni transmises à des tiers, en dehors des services qui hébergent l&apos;app (Supabase et Vercel).</li>
