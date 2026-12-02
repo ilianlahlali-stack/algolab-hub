@@ -163,8 +163,10 @@ export function AssistantChat({ agenda, documents }: { agenda: Source; documents
     const sources = useContext ? pickSources(question, agenda, documents) : [];
     const system = [
       "Tu es l'assistant d'un groupe d'étudiants qui enquête sur l'algorithme VisuDSN. Réponds en français, clairement et brièvement.",
+      // Sans ces faits, un petit modèle invente la réponse quand on l'interroge sur lui-même.
+      `À propos de toi : tu es le modèle ${MODELS.find((m) => loaded!.id.startsWith(`${m.id}-`))?.id ?? loaded.id}. Tu tournes en local, dans le navigateur de la personne, sur sa carte graphique (WebLLM et WebGPU). Ses questions ne sont envoyées à aucun serveur d'IA. Tu n'es pas VisuDSN.`,
       sources.length
-        ? `Appuie-toi sur les extraits ci-dessous. Si la réponse n'y est pas, dis-le. N'invente rien.\n\n${sources.map((s) => `### ${s.title}\n${s.text}`).join("\n\n")}`
+        ? `Pour les questions sur le projet, appuie-toi sur les extraits ci-dessous. Si la réponse n'y est pas, dis-le. N'invente rien.\n\n${sources.map((s) => `### ${s.title}\n${s.text}`).join("\n\n")}`
         : "Si tu ne sais pas, dis-le.",
     ].join("\n\n");
     // Seuls les derniers échanges sont renvoyés au modèle, pour rester dans sa fenêtre de contexte.
