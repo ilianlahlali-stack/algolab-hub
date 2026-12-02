@@ -172,7 +172,6 @@ flowchart LR
 Toutes les tables ont la RLS activée ([`supabase/01-schema.sql`](supabase/01-schema.sql)). La fonction `public.is_member()` vérifie que l'e-mail du jeton figure dans la table `allowed_emails` (modifiable uniquement depuis Supabase). Les règles fines :
 - le **mur** : tout membre lit et publie ; **seul l'auteur** supprime son message ;
 - `drive_files` et `drive_events` : **lecture seule** pour les membres, écrits uniquement par la synchro (côté serveur) ;
-- `drive_folders` (dossiers surveillés) : lecture pour les membres, modification réservée aux admins (`allowed_emails.is_admin`) ;
 - tout le reste : lecture et écriture pour les membres.
 
 ### Secrets
@@ -284,7 +283,7 @@ cp .env.example .env.local        # puis remplis les valeurs au fil des étapes
 
 ### Étape 2 · Supabase (base de données)
 1. Crée un projet sur [supabase.com](https://supabase.com) (offre gratuite).
-2. **SQL Editor** : colle le contenu de [`supabase/01-schema.sql`](supabase/01-schema.sql), puis **Run**. Ajoute ensuite ton adresse à la liste des membres : `insert into public.allowed_emails (email, is_admin) values ('prenom.nom@sciencespo.fr', true);` (Facultatif : [`02-exemple.sql`](supabase/02-exemple.sql) pour des données d'exemple fictives.)
+2. **SQL Editor** : colle le contenu de [`supabase/01-schema.sql`](supabase/01-schema.sql), puis **Run**. Ajoute ensuite ton adresse à la liste des membres : `insert into public.allowed_emails (email) values ('prenom.nom@sciencespo.fr');` (Facultatif : [`02-exemple.sql`](supabase/02-exemple.sql) pour des données d'exemple fictives.)
 3. **Project Settings > API** : copie l'**URL**, la clé **anon / publishable** et la clé **service_role / secret** dans `.env.local` :
    `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
 

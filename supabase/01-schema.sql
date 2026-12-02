@@ -4,7 +4,7 @@
 -- Sécurité : la Row Level Security (RLS) est activée sur toutes les tables. Seules les adresses inscrites dans
 -- public.allowed_emails (fonction public.is_member) peuvent lire ou écrire. Après la première installation, ajoute
 -- au moins ton adresse, sinon personne n'entre :
---   insert into public.allowed_emails (email, is_admin) values ('prenom.nom@sciencespo.fr', true);
+--   insert into public.allowed_emails (email) values ('prenom.nom@sciencespo.fr');
 
 ------------------------------------------------------------------------------------------------
 -- Fonctions utilitaires
@@ -12,8 +12,7 @@
 -- Liste blanche : seules les adresses inscrites ici ont accès. RLS activée sans aucune politique :
 -- la table n'est ni lisible ni modifiable via l'API, uniquement depuis Supabase (SQL Editor / Table Editor).
 create table if not exists public.allowed_emails (
-  email text primary key check (email = lower(email)),
-  is_admin boolean not null default false       -- peut choisir les dossiers Drive surveillés
+  email text primary key check (email = lower(email))
 );
 alter table public.allowed_emails enable row level security;
 revoke all on public.allowed_emails from anon, authenticated;
@@ -23,13 +22,6 @@ create or replace function public.is_member() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from public.allowed_emails a where a.email = lower(auth.jwt() ->> 'email')
-  )
-$$;
-
-create or replace function public.is_admin() returns boolean
-language sql stable security definer set search_path = '' as $$
-  select exists (
-    select 1 from public.allowed_emails a where a.email = lower(auth.jwt() ->> 'email') and a.is_admin
   )
 $$;
 
@@ -197,18 +189,11 @@ do $$
 declare t text;
 begin
   -- Lecture et écriture libres pour les membres
-  foreach t in array array['deadlines', 'tasks', 'sessions', 'documents', 'file_categories', 'people'] loop
+  foreach t in array array['deadlines', 'tasks', 'sessions', 'documents', 'file_categories', 'people', 'drive_folders'] loop
     execute format('drop policy if exists "membres : tout" on public.%I', t);
     execute format('create policy "membres : tout" on public.%I for all to authenticated using (public.is_member()) with check (public.is_member())', t);
   end loop;
 end $$;
-
--- Dossiers surveillés : la synchro utilise le jeton Google du propriétaire, donc seul un admin choisit les dossiers.
-drop policy if exists "membres : tout" on public.drive_folders;
-drop policy if exists "membres : lecture" on public.drive_folders;
-drop policy if exists "admins : tout" on public.drive_folders;
-create policy "membres : lecture" on public.drive_folders for select to authenticated using (public.is_member());
-create policy "admins : tout" on public.drive_folders for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 -- Mur : tout le monde publie et lit, chacun ne supprime que ses propres messages
 drop policy if exists "membres : lecture" on public.notes;
