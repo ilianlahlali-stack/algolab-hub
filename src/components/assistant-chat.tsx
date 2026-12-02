@@ -223,7 +223,9 @@ export function AssistantChat({
       // Sans ces faits, un petit modèle invente la réponse quand on l'interroge sur lui-même.
       `À propos de toi : tu es le modèle ${MODELS.find((m) => loaded!.id.startsWith(`${m.id}-`))?.id ?? loaded.id}. Tu tournes en local, dans le navigateur de la personne, sur sa carte graphique (WebLLM et WebGPU). Ses questions ne sont envoyées à aucun serveur d'IA. Tu n'es pas VisuDSN.`,
       files.length
-        ? "Les extraits ci-dessous viennent de fichiers joints par la personne. Tu n'en vois qu'une partie."
+        ? sources.every((s) => s.title.endsWith("(document complet)"))
+          ? "Les documents ci-dessous sont les fichiers joints par la personne, en entier."
+          : "Les extraits ci-dessous viennent de fichiers joints par la personne. Tu n'en vois qu'une partie."
         : "Tu n'as pas lu les fichiers du Drive, dont les journaux d'enquête. Si on t'interroge sur leur contenu, dis qu'il faut les joindre dans « Documents à lire ». N'en déduis pas qu'ils n'existent pas.",
       sources.length
         ? `Pour les questions sur le projet, appuie-toi sur les extraits ci-dessous. Si la réponse n'y est pas, dis-le. N'invente rien.\n\n${sources.map((s) => `### ${s.title}\n${s.text}`).join("\n\n")}`

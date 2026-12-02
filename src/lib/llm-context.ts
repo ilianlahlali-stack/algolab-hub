@@ -7,6 +7,8 @@ export type Source = { title: string; text: string };
 const MAX_CHARS = 4500;
 const MAX_PER_SOURCE = 1600;
 const PASSAGE = 1200;
+/** Les fichiers joints ont droit à un peu plus de place : l'agenda n'est alors pas envoyé. */
+const FILE_BUDGET = 6000;
 
 const words = (s: string) =>
   new Set(
@@ -26,12 +28,12 @@ function score(question: Set<string>, s: Source): number {
   return n;
 }
 
-function fill(candidates: Source[]): Source[] {
+function fill(candidates: Source[], budget = MAX_CHARS, perSource = MAX_PER_SOURCE): Source[] {
   const out: Source[] = [];
-  let left = MAX_CHARS;
+  let left = budget;
   for (const s of candidates) {
     if (left < 200) break;
-    const text = s.text.slice(0, Math.min(MAX_PER_SOURCE, left));
+    const text = s.text.slice(0, Math.min(perSource, left));
     if (!text.trim()) continue;
     out.push({ title: s.title, text });
     left -= text.length;
@@ -49,21 +51,27 @@ export function pickSources(question: string, agenda: Source, documents: Source[
 }
 
 /**
- * Passages des fichiers joints : ceux qui partagent des mots avec la question, puis, pour compléter,
- * la fin (les dernières entrées d'un journal) et le début de chaque fichier.
+ * Fichiers joints : envoyés en entier quand ils tiennent dans la place disponible. Sinon, les passages qui
+ * partagent des mots avec la question, puis la fin (les dernières entrées d'un journal) et le début de chaque
+ * fichier. Les passages retenus sont toujours remis dans l'ordre du document.
  */
 export function pickPassages(question: string, files: LocalDoc[]): Source[] {
+  if (files.reduce((n, f) => n + f.text.length, 0) <= FILE_BUDGET) {
+    return files.map((f) => ({ title: `${f.name} (document complet)`, text: f.text }));
+  }
   const q = words(question);
   const perFile = files.map((f) => {
     const parts = chunk(f.text, PASSAGE);
-    return parts.map((text, i) => ({ title: parts.length > 1 ? `${f.name} (partie ${i + 1}/${parts.length})` : f.name, text }));
+    return parts.map((text, i) => ({ title: parts.length > 1 ? `${f.name} (extrait ${i + 1} sur ${parts.length})` : f.name, text }));
   });
-  const matching = perFile
-    .flat()
+  const all: Source[] = perFile.flat();
+  const matching = all
     .map((s) => ({ s, n: score(q, { title: "", text: s.text }) }))
     .filter((r) => r.n > 0)
     .sort((a, b) => b.n - a.n)
     .map((r) => r.s);
   const edges = [...perFile.map((p) => p.at(-1)!), ...perFile.map((p) => p[0])];
-  return fill([...new Set([...matching.slice(0, 2), ...edges, ...matching.slice(2)])]);
+  const chosen = fill([...new Set([...matching.slice(0, 2), ...edges, ...matching.slice(2)])], FILE_BUDGET, PASSAGE);
+  const order = (s: Source) => all.findIndex((a) => a.title === s.title);
+  return chosen.sort((a, b) => order(a) - order(b));
 }
