@@ -6,9 +6,9 @@ import { pickSources, type Source } from "@/lib/llm-context";
 
 /** Tailles de téléchargement : somme des fichiers de poids publiés sur Hugging Face. */
 const MODELS = [
-  { id: "Llama-3.2-1B-Instruct", label: "Léger · Llama 3.2 1B", size: "environ 0,7 Go" },
-  { id: "Qwen2.5-1.5B-Instruct", label: "Équilibré · Qwen 2.5 1,5B", size: "environ 0,9 Go" },
-  { id: "Qwen2.5-3B-Instruct", label: "Meilleur · Qwen 2.5 3B", size: "environ 1,7 Go" },
+  { id: "Llama-3.2-1B-Instruct", label: "Léger · Llama 3.2 1B", size: "environ 0,7 Go", gb: 0.7 },
+  { id: "Qwen2.5-1.5B-Instruct", label: "Équilibré · Qwen 2.5 1,5B", size: "environ 0,9 Go", gb: 0.87 },
+  { id: "Qwen2.5-3B-Instruct", label: "Meilleur · Qwen 2.5 3B", size: "environ 1,7 Go", gb: 1.74 },
 ];
 
 type Message = { role: "user" | "assistant"; content: string; sources?: string[] };
@@ -23,6 +23,22 @@ function unload() {
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const isDamagedCache = (e: unknown) => /shard size|tensor-cache/i.test(errorText(e));
+
+/** Retire du cache les morceaux du modèle arrivés vides (téléchargement interrompu). Renvoie leur nombre. */
+async function dropEmptyShards(modelId: string): Promise<number> {
+  const cache = await caches.open("webllm/model");
+  let removed = 0;
+  for (const request of await cache.keys()) {
+    if (!request.url.includes(`/${modelId}/`)) continue;
+    const response = await cache.match(request);
+    if (!response || (await response.blob()).size === 0) {
+      await cache.delete(request);
+      removed++;
+    }
+  }
+  return removed;
+}
 
 export function AssistantChat({ agenda, documents }: { agenda: Source; documents: Source[] }) {
   const [support, setSupport] = useState<"checking" | "no" | "f16" | "f32">("checking");
@@ -79,17 +95,43 @@ export function AssistantChat({ agenda, documents }: { agenda: Source; documents
     setProgress({ text: "Préparation…", value: 0 });
     unload();
     setReady(null);
-    const worker = new Worker(new URL("../lib/llm.worker.ts", import.meta.url), { type: "module" });
+    let worker: Worker | null = null;
     try {
-      const { CreateWebWorkerMLCEngine } = await import("@mlc-ai/web-llm");
-      const engine = await CreateWebWorkerMLCEngine(worker, fullId, {
-        initProgressCallback: (p) => setProgress({ text: p.text, value: p.progress }),
-      });
-      loaded = { id: fullId, engine, worker };
+      const { CreateWebWorkerMLCEngine, deleteModelAllInfoInCache } = await import("@mlc-ai/web-llm");
+      if (!cached) {
+        const { quota, usage = 0 } = (await navigator.storage?.estimate?.()) ?? {};
+        const needed = MODELS.find((m) => m.id === model)!.gb * 1.1;
+        if (quota && (quota - usage) / 1e9 < needed)
+          throw new Error(
+            `ce navigateur n'accorde que ${((quota - usage) / 1e9).toFixed(1)} Go de stockage au site. Libère de la place, quitte la navigation privée ou choisis un modèle plus petit.`,
+          );
+      }
+      const start = async () => {
+        worker = new Worker(new URL("../lib/llm.worker.ts", import.meta.url), { type: "module" });
+        return CreateWebWorkerMLCEngine(worker, fullId, {
+          initProgressCallback: (p) => setProgress({ text: p.text, value: p.progress }),
+        });
+      };
+      let engine: MLCEngineInterface;
+      try {
+        engine = await start();
+      } catch (e) {
+        if (!isDamagedCache(e)) throw e;
+        // Un fichier du cache est vide ou incomplet : on le retire (ou tout le modèle à défaut) et on réessaie une fois.
+        (worker as Worker | null)?.terminate();
+        setProgress({ text: "Fichier incomplet détecté, nouveau téléchargement…", value: 0 });
+        if ((await dropEmptyShards(fullId)) === 0) await deleteModelAllInfoInCache(fullId);
+        engine = await start();
+      }
+      loaded = { id: fullId, engine, worker: worker! };
       setReady(fullId);
     } catch (e) {
-      worker.terminate();
-      setError(`Le modèle n'a pas pu être chargé : ${errorText(e)}`);
+      (worker as Worker | null)?.terminate();
+      setError(
+        isDamagedCache(e)
+          ? "Le téléchargement arrive incomplet. Vérifie l'espace libre sur le disque et la connexion, puis réessaie, de préférence dans Chrome ou Edge hors navigation privée."
+          : `Le modèle n'a pas pu être chargé : ${errorText(e)}`,
+      );
     } finally {
       setProgress(null);
     }
@@ -185,7 +227,7 @@ export function AssistantChat({ agenda, documents }: { agenda: Source; documents
               {cached ? "Charger le modèle" : `Télécharger (${current.size})`}
             </button>
           )}
-          {cached && !progress && (
+          {(cached || !!error) && !progress && (
             <button type="button" className="link-btn danger" onClick={remove} disabled={busy}>
               Supprimer de cet ordinateur
             </button>
