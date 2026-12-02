@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { isAllowedEmail } from "@/lib/auth";
+import { isMember } from "@/lib/auth";
 import { EXPORT_FORMATS, exportGoogleDoc, type ExportFormat } from "@/lib/drive-docs";
 import { markdownToHtml } from "@/lib/markdown-html";
 import { createClient } from "@/lib/supabase/server";
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/document
   const { id } = await ctx.params;
   const sb = await createClient();
   const { data: auth } = await sb.auth.getUser();
-  if (!auth.user || !isAllowedEmail(auth.user.email)) return new Response("Non autorisé.", { status: 401 });
+  if (!auth.user || !(await isMember(sb, auth.user.email))) return new Response("Non autorisé.", { status: 401 });
 
   const { data } = await sb.from("documents").select("*").eq("id", id).maybeSingle();
   const doc = data as Doc | null;

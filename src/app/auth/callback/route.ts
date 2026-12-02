@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isAllowedEmail } from "@/lib/auth";
+import { isAllowedEmail, isMember } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -14,6 +14,10 @@ export async function GET(request: NextRequest) {
   if (!isAllowedEmail(data.user?.email)) {
     await sb.auth.signOut();
     return NextResponse.redirect(`${origin}/login?error=domain`);
+  }
+  if (!(await isMember(sb, data.user?.email))) {
+    await sb.auth.signOut();
+    return NextResponse.redirect(`${origin}/login?error=membre`);
   }
   return NextResponse.redirect(`${origin}/`);
 }

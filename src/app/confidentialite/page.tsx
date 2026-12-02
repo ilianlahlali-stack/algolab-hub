@@ -14,8 +14,8 @@ export default function Confidentialite() {
         <div className="eyebrow">Sciences Po · AlgoLab 2026-2027</div>
         <h1>Règles de confidentialité</h1>
         <p className="muted">
-          AlgoLab hub est un espace de travail privé du groupe « Ministères sociaux » (projet VisuDSN), réservé aux comptes
-          @sciencespo.fr. Il n&apos;est pas ouvert au public et ne sert à aucun usage commercial.
+          AlgoLab hub est un espace de travail privé du groupe « Ministères sociaux » (projet VisuDSN), réservé à une liste
+          de membres de l&apos;AlgoLab. Il n&apos;est pas ouvert au public et ne sert à aucun usage commercial.
         </p>
 
         <div className="md">
@@ -40,7 +40,7 @@ export default function Confidentialite() {
           <h4>Partage et conservation</h4>
           <ul>
             <li>Les données ne sont ni vendues ni transmises à des tiers, en dehors des services qui hébergent l&apos;app (Supabase et Vercel).</li>
-            <li>Les données sont visibles uniquement par les membres connectés avec une adresse @sciencespo.fr.</li>
+            <li>Les données sont visibles uniquement par les membres inscrits sur la liste d&apos;accès, connectés avec leur adresse Sciences Po.</li>
             <li>Elles sont conservées le temps du projet AlgoLab, puis supprimées sur simple demande.</li>
           </ul>
 

@@ -1,8 +1,8 @@
 # AlgoLab hub · Ministères sociaux
 
-> **English summary.** AlgoLab hub is a private web portal built for one student group of Sciences Po's *AlgoLab* course (investigation of the VisuDSN algorithm used by the French labour inspectorate). It organises teamwork: a categorised document library synchronised with Google Drive (two-way for Google Docs created by the app), a calendar with sessions and deadlines, deadline breakdowns into tasks, a people directory, an investigation-journal section, a discussion wall with replies, and a global search bar. Stack: Next.js 16 (App Router, React 19, TypeScript), Supabase (Auth, Postgres with Row Level Security, pg_cron), Google Drive API, deployed on Vercel. It works on desktop, iOS and Android (including foldables). Access is restricted to `@sciencespo.fr` Google accounts. **No secret and no real data are stored in this repository.**
+> **English summary.** AlgoLab hub is a private web portal built for one student group of Sciences Po's *AlgoLab* course (investigation of the VisuDSN algorithm used by the French labour inspectorate). It organises teamwork: a categorised document library synchronised with Google Drive (two-way for Google Docs created by the app), a calendar with sessions and deadlines, deadline breakdowns into tasks, a people directory, an investigation-journal section, a discussion wall with replies, and a global search bar. Stack: Next.js 16 (App Router, React 19, TypeScript), Supabase (Auth, Postgres with Row Level Security, pg_cron), Google Drive API, deployed on Vercel. It works on desktop, iOS and Android (including foldables). Access is restricted to an allowlist of `@sciencespo.fr` Google accounts. **No secret and no real data are stored in this repository.**
 
-> **Démo en ligne :** <https://algolab-hub.vercel.app> — la connexion est réservée aux comptes Google `@sciencespo.fr` (les évaluateurs sans compte peuvent consulter la [page de confidentialité](https://algolab-hub.vercel.app/confidentialite), le code et ce README).
+> **Démo en ligne :** <https://algolab-hub.vercel.app> — la connexion est réservée à une liste de comptes Google `@sciencespo.fr` (les évaluateurs sans compte peuvent consulter la [page de confidentialité](https://algolab-hub.vercel.app/confidentialite), le code et ce README).
 
 ---
 
@@ -47,7 +47,7 @@ AlgoLab hub est un **portail de pilotage** posé au-dessus du Drive :
 - le portail sert à **s'organiser** (calendrier, deadlines, tâches, personnes), à **tout retrouver** (documents classés par catégories, recherche globale) et à **échanger** (le mur) ;
 - chaque document a un bouton « Ouvrir dans Drive » à côté de lui.
 
-Le portail est **privé** : seuls les comptes Google en `@sciencespo.fr` peuvent s'y connecter.
+Le portail est **privé** : seuls les comptes Google `@sciencespo.fr` inscrits sur la liste des membres peuvent s'y connecter.
 
 ---
 
@@ -166,12 +166,13 @@ flowchart LR
 
 ### Qui peut entrer ?
 - La connexion se fait avec **Google**, restreinte au domaine `@sciencespo.fr` (paramètre `hd` côté Google, **et** vérification de l'adresse au retour de la connexion).
-- Un compte hors domaine qui parviendrait à créer un compte Supabase est **déconnecté immédiatement**, et la RLS lui interdit toute donnée.
+- Seules les adresses de la **liste blanche** (table `allowed_emails`) entrent. Tout autre compte est **déconnecté immédiatement**, et la RLS lui interdit toute donnée.
 
 ### Row Level Security
-Toutes les tables ont la RLS activée ([`supabase/01-schema.sql`](supabase/01-schema.sql)). La fonction `public.is_member()` vérifie l'e-mail du jeton. Les règles fines :
+Toutes les tables ont la RLS activée ([`supabase/01-schema.sql`](supabase/01-schema.sql)). La fonction `public.is_member()` vérifie que l'e-mail du jeton figure dans la table `allowed_emails` (modifiable uniquement depuis Supabase). Les règles fines :
 - le **mur** : tout membre lit et publie ; **seul l'auteur** supprime son message ;
 - `drive_files` et `drive_events` : **lecture seule** pour les membres, écrits uniquement par la synchro (côté serveur) ;
+- `drive_folders` (dossiers surveillés) : lecture pour les membres, modification réservée aux admins (`allowed_emails.is_admin`) ;
 - tout le reste : lecture et écriture pour les membres.
 
 ### Secrets
@@ -283,7 +284,7 @@ cp .env.example .env.local        # puis remplis les valeurs au fil des étapes
 
 ### Étape 2 · Supabase (base de données)
 1. Crée un projet sur [supabase.com](https://supabase.com) (offre gratuite).
-2. **SQL Editor** : colle le contenu de [`supabase/01-schema.sql`](supabase/01-schema.sql), puis **Run**. (Facultatif : [`02-exemple.sql`](supabase/02-exemple.sql) pour des données d'exemple fictives.)
+2. **SQL Editor** : colle le contenu de [`supabase/01-schema.sql`](supabase/01-schema.sql), puis **Run**. Ajoute ensuite ton adresse à la liste des membres : `insert into public.allowed_emails (email, is_admin) values ('prenom.nom@sciencespo.fr', true);` (Facultatif : [`02-exemple.sql`](supabase/02-exemple.sql) pour des données d'exemple fictives.)
 3. **Project Settings > API** : copie l'**URL**, la clé **anon / publishable** et la clé **service_role / secret** dans `.env.local` :
    `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
 
@@ -449,7 +450,7 @@ npm run build      # build de production
 Particularité de Next.js 16 : le middleware s'appelle **`proxy.ts`**. Les types des routes (`PageProps<"/documents">`, `RouteContext<…>`) sont générés par `next dev`, `next build` ou `npx next typegen`.
 
 Pour adapter l'app à un autre groupe ou à une autre promotion :
-1. change le domaine dans `ALLOWED_EMAIL_DOMAIN` **et** dans `public.is_member()` (`01-schema.sql`) ;
+1. change le domaine dans `ALLOWED_EMAIL_DOMAIN` et inscris les membres dans la table `allowed_emails` ;
 2. ajuste la table de correspondance dossier → catégorie dans [`drive-catalog.ts`](src/lib/drive-catalog.ts) ;
 3. adapte les textes du bandeau latéral ([`layout`](src/app/(app)/layout.tsx)) et de la page de connexion.
 

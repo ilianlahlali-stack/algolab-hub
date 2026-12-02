@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import type { NextRequest } from "next/server";
-import { isAllowedEmail } from "@/lib/auth";
+import { isMember } from "@/lib/auth";
 import { uploadFileToDrive } from "@/lib/drive-docs";
 import { docSyncEnabled } from "@/lib/drive-docs";
 import { EXCLUDED_NAME } from "@/lib/exclude";
@@ -15,7 +15,7 @@ const MAX_MB = Number(process.env.UPLOAD_MAX_MB || 4);
 export async function POST(request: NextRequest) {
   const sb = await createClient();
   const { data: auth } = await sb.auth.getUser();
-  if (!auth.user || !isAllowedEmail(auth.user.email)) return Response.json({ error: "Non autorisé." }, { status: 401 });
+  if (!auth.user || !(await isMember(sb, auth.user.email))) return Response.json({ error: "Non autorisé." }, { status: 401 });
   if (!docSyncEnabled()) return Response.json({ error: "La connexion au Drive n'est pas configurée." }, { status: 503 });
 
   const form = await request.formData();
