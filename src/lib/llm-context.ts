@@ -71,7 +71,8 @@ export function pickPassages(question: string, files: LocalDoc[]): Source[] {
     .sort((a, b) => b.n - a.n)
     .map((r) => r.s);
   const edges = [...perFile.map((p) => p.at(-1)!), ...perFile.map((p) => p[0])];
-  const chosen = fill([...new Set([...matching.slice(0, 2), ...edges, ...matching.slice(2)])], FILE_BUDGET, PASSAGE);
+  // La place restante est complétée en remontant depuis la fin.
+  const chosen = fill([...new Set([...matching.slice(0, 2), ...edges, ...matching.slice(2), ...[...all].reverse()])], FILE_BUDGET, PASSAGE);
   const order = (s: Source) => all.findIndex((a) => a.title === s.title);
   return chosen.sort((a, b) => order(a) - order(b));
 }
